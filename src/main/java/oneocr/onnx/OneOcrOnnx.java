@@ -95,7 +95,7 @@ public final class OneOcrOnnx implements AutoCloseable {
         // a page may carry lines of both directions, such as a number printed along its margin
         for (var maps : levels)
             for (var downwards : new boolean[]{false, true}) perLevel.add(LineSegmenter.segment(maps, downwards, scoreThreshold, linkThreshold));
-        var shapes = LevelMerge.merge(perLevel);
+        var shapes = LevelMerge.merge(perLevel, vertical);
         if (shapes.size() > maxLines) shapes = new ArrayList<>(shapes.stream().sorted(Comparator.comparingDouble(s -> s.corners()[1])).limit(maxLines).toList());
         var guess = known == null && !vertical ? new UprightGuess(shapes) : null;
         var guessed = guess != null ? guess.read(image, classifier, (i, verdict) -> readLine(image, image, guess.page, i, verdict, options, 0)) : null;

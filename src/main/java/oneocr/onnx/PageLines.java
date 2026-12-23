@@ -107,18 +107,26 @@ final class PageLines {
         return Math.round((angle + slope + 360) * 100) / 100.0 % 360;
     }
 
-    /** The lines that were read, in order: rows of a right-to-left script run from the right to the left. */
+    /** The lines that were read, in order: column by column, and rows of a right-to-left script from the right to the left. */
     List<OcrLine> inOrder(Object[] read) {
-        var out = new ArrayList<OcrLine>(read.length);
+        var own = new ArrayList<List<Columns.Piece<OcrLine>>>();
+        var across = new ArrayList<List<Columns.Piece<OcrLine>>>();
         var at = 0;
         for (var row : rows) {
-            var lines = new ArrayList<OcrLine>();
-            for (var i = 0; i < row.size(); i++) if (read[at + i] != null) lines.add((OcrLine) read[at + i]);
+            var lines = new ArrayList<Columns.Piece<OcrLine>>();
+            for (var i = 0; i < row.size(); i++) if (read[at + i] != null) lines.add(Rows.piece(row.get(i), (OcrLine) read[at + i]));
             at += row.size();
-            if (lines.size() > 1 && lines.stream().filter(l -> ScriptGroup.leftwards(l.getScript())).count() * 2 > lines.size()) Collections.reverse(lines);
-            out.addAll(lines);
+            if (!lines.isEmpty()) (aside(row.getFirst()) ? across : own).add(lines);
         }
+        var ordered = Columns.order(own, leftwards(own.stream().flatMap(List::stream).toList()));
+        ordered.addAll(across);
+        var out = new ArrayList<OcrLine>(read.length);
+        for (var row : ordered) (row.size() > 1 && leftwards(row) ? row.reversed() : row).forEach(p -> out.add(p.line()));
         return out;
+    }
+
+    private static boolean leftwards(List<Columns.Piece<OcrLine>> lines) {
+        return lines.stream().filter(p -> ScriptGroup.leftwards(p.line().getScript())).count() * 2 > lines.size();
     }
 
     /** The line as the classifier and the recognizers want it: level, sixty high, its width a multiple of four. */

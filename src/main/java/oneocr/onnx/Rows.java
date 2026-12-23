@@ -34,6 +34,12 @@ final class Rows {
         return rows;
     }
 
+    /** The line with its place in reading direction, for {@link Columns}. */
+    static <T> Columns.Piece<T> piece(LineShape shape, T line) {
+        var seen = seen(shape);
+        return new Columns.Piece<>(line, seen.along, seen.end, shape.thickness());
+    }
+
     static boolean beside(Seen a, Seen b) {
         var expected = a.middle + Math.tan(a.lean) * (b.along - a.along);
         return Math.abs(b.middle - expected) < BESIDE * Math.min(a.shape.thickness(), b.shape.thickness());

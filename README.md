@@ -20,9 +20,10 @@ Same machine, same pages, same Java program around both. Lower is better, except
 |---|---|---|---|
 | **14 languages**, 28 pages, 82,201 characters: wrong | 0.151 % | **0.146 %** | **0.146 %** |
 | **Sloped, blurred, noisy, tiny print**, 8 pages, 39,833 characters: wrong | 0.148 % | 0.090 % | **0.088 %** |
-| **Old scanned forms** (FUNSD test set), 50 pages: words found | **93.2 %** | 93.0 % | 93.0 % |
+| **Old scanned forms** (FUNSD test set), 50 pages: words found | **93.2 %** | **93.2 %** | **93.2 %** |
 | the same, of the words given, how many are right | **91.7 %** | 91.6 % | 91.6 % |
 | **Pages bent like an open book**, by 3 % of the width, 8 pages: wrong | 0.168 % | **0.133 %** | not measured |
+| **Pages in two or three columns**, 7 pages with a table and a form, 19,564 characters: wrong or in the wrong place | 45 % | **0.2 %** | **0.2 %** |
 | Time a page, languages | 2296 ms | **911 ms** | 1343 ms |
 | Time a page, spoiled print | 3244 ms | **978 ms** | 2066 ms |
 | Time a page, forms | 831 ms | **410 ms** | 644 ms |
@@ -31,7 +32,7 @@ Same machine, same pages, same Java program around both. Lower is better, except
 
 In plain words: **on clean and on spoiled print it reads as well as the DLL or better; on old, dirty forms the two are level**: the difference there is smaller than what another choice of pages would make. It takes between 30 and 50 percent of the DLL's time. On small pages it needs more memory while it reads; two seconds after the last page it gives its working memory back.
 
-The languages are English, German, French, Russian, Ukrainian, Greek, Arabic, Hebrew, Hindi, Thai, Tamil, Chinese, Japanese and Korean: the Universal Declaration of Human Rights, once clean and once sloped, blurred and noisy. The machine was a laptop with a Ryzen 7 5800H, warm, held at 2.0 of its 3.2 GHz and in use, so compare within a row and expect shorter times. Three hundred pages in one process gave the same text every time, and the memory stayed level.
+The languages are English, German, French, Russian, Ukrainian, Greek, Arabic, Hebrew, Hindi, Thai, Tamil, Chinese, Japanese and Korean: the Universal Declaration of Human Rights, once clean and once sloped, blurred and noisy. The machine was a laptop with a Ryzen 7 5800H, warm, held at 2.0 of its 3.2 GHz and in use, so compare within a row and expect shorter times. The bent pages and those in columns were made by a program. Three hundred pages in one process gave the same text every time, and the memory stayed level.
 
 Other projects that call the DLL read exactly what the DLL reads. [AuroraWright/oneocr_reimpl](https://github.com/AuroraWright/oneocr_reimpl), in Python and without the DLL, follows it very closely. The earlier version of this library did not, and lost much of a scan. What was wrong is [written down below](#what-the-dll-does), for everybody.
 
@@ -87,7 +88,7 @@ Found by watching the calls it makes to ONNX Runtime and comparing pictures and 
 ## Not there yet
 
 - Other scripts than the nine that the models know: CJK, Cyrillic, Latin, Arabic, Devanagari, Greek, Thai, Hebrew, Tamil.
-- Pages with several columns: lines that stand beside each other are read as one row.
+- Pages with several columns are read column by column only where the columns hold running text: at least four lines each, most of them full. Short columns, tables and forms are read row by row.
 - Alpine and other systems without glibc need extra work for ONNX Runtime.
 - The first page of a process takes several seconds, as it does with the DLL.
 
