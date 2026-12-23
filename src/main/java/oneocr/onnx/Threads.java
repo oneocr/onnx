@@ -4,9 +4,8 @@ package oneocr.onnx;
  * How many threads each part of the pipeline gets.
  *
  * <p>ONNX Runtime's own default is one intra-op thread per logical processor, and measurement says
- * that is wrong for every stage here, in both directions. The detector is one large call per page
- * and wants several threads, but not one per hyperthread — on an 8-core/16-thread machine it ran
- * 603 ms at the default, 334 ms at 8 threads and 591 ms again at 16. The recognizer and the script
+ * that is wrong for most stages here. The detector is one large call per page
+ * and wants them all, now that idle threads sleep instead of spinning. The recognizer and the script
  * classifier are called once per line on inputs far too small to divide, so they want one thread
  * each and the parallelism belongs at the line level instead, where 99 lines went from 1962 ms to
  * about 500 ms.
@@ -29,11 +28,11 @@ public final class Threads {
     }
 
     /**
-     * Intra-op threads for the detector. Half the logical processors approximates the physical core
-     * count, which is where this stage peaked; a machine without SMT loses a little and never much.
+     * Intra-op threads for the detector, which has the machine to itself. On 8 cores with 16 threads:
+     * 194 ms with 8, 151 with 16.
      */
     public static int detector() {
-        return property(DETECTOR, Math.max(1, processors() / 2));
+        return property(DETECTOR, processors());
     }
 
     public static int recognizer() {

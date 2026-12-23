@@ -9,7 +9,7 @@ import static oneocr.onnx.Protobuf.*;
 
 /** The nodes and weights of an ONNX file, read without a protobuf library, and a way to cut the end off as a model of its own. */
 final class OnnxFile {
-    static final int GRAPH = 7, NODE = 1, NAME = 2, INITIALIZER = 5, INPUT = 11, OUTPUT = 12, FLOAT = 1;
+    static final int GRAPH = 7, NODE = 1, NAME = 2, INITIALIZER = 5, INPUT = 11, OUTPUT = 12, INNER = 13, FLOAT = 1;
 
     final ByteBuffer file;
     final List<OnnxNode> nodes = new ArrayList<>();
@@ -62,12 +62,16 @@ final class OnnxFile {
         return model.toBytes();
     }
 
-    /** A ValueInfoProto of floats; a negative dimension is one that varies. */
     static ByteBuffer value(String name, long[] shape) {
-        var tensor = new Protobuf().number(1, FLOAT);
+        return value(name, FLOAT, shape);
+    }
+
+    /** A ValueInfoProto; a negative dimension is one that varies. */
+    static ByteBuffer value(String name, int type, long[] shape) {
+        var tensor = new Protobuf().number(1, type);
         if (shape != null) {
             var dims = new Protobuf();
-            for (var d : shape) dims.bytes(1, d < 0 ? new Protobuf().text(2, "steps").done() : new Protobuf().number(1, d).done());
+            for (var d : shape) dims.bytes(1, d < 0 ? new Protobuf().done() : new Protobuf().number(1, d).done());
             tensor.bytes(2, dims.done());
         }
         return new Protobuf().text(1, name).bytes(2, new Protobuf().bytes(1, tensor.done()).done()).done();

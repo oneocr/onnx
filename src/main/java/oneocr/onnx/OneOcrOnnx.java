@@ -75,6 +75,15 @@ public final class OneOcrOnnx implements AutoCloseable {
     /** Reads a page. See {@link OcrOptions} for what can be skipped, and what skipping it costs. */
     public OcrResult recognize(Raster image, OcrOptions options) throws OrtException, IOException {
         require(image);
+        Idle.begin();
+        try {
+            return read(image, options);
+        } finally {
+            Idle.end();
+        }
+    }
+
+    private OcrResult read(Raster image, OcrOptions options) throws OrtException, IOException {
         var known = options.rotation() != null ? new OrientationCorrector.Orientation(options.rotation(), null)
                 : options.orientationSearch() == OrientationSearch.LINES ? null
                 : OrientationCorrector.search(image, detector, classifier, maxSide, options.orientationSearch());
@@ -88,7 +97,10 @@ public final class OneOcrOnnx implements AutoCloseable {
             for (var downwards : new boolean[]{false, true}) perLevel.add(LineSegmenter.segment(maps, downwards, scoreThreshold, linkThreshold));
         var shapes = LevelMerge.merge(perLevel);
         if (shapes.size() > maxLines) shapes = new ArrayList<>(shapes.stream().sorted(Comparator.comparingDouble(s -> s.corners()[1])).limit(maxLines).toList());
-        var page = known != null ? PageLines.upright(shapes, known.angle(), vertical) : PageLines.find(image, shapes, vertical, classifier, recognizer);
+        var guess = known == null && !vertical ? new UprightGuess(shapes) : null;
+        var guessed = guess != null ? guess.read(image, classifier, (i, verdict) -> readLine(image, image, guess.page, i, verdict, options, 0)) : null;
+        var page = guessed != null ? guess.page : guess != null ? PageLines.upsideDown(shapes)
+                : known != null ? PageLines.upright(shapes, known.angle(), vertical) : PageLines.find(image, shapes, vertical, classifier, recognizer);
 
         // Lines are independent, so they are read concurrently and the results reassembled in the
         // order the shapes were sorted into — a parallel run produces the same document as a
@@ -96,8 +108,8 @@ public final class OneOcrOnnx implements AutoCloseable {
         // work to fill the machine; the recognizer cannot be batched, as its input declares a batch
         // dimension of literally 1, so concurrency is what stands in for a batch here.
         var turnedBefore = known != null ? known.angle() : 0;
-        var read = Workers.map(page.shapes.size(), i -> length(page.shapes.get(i)),
-                i -> readLine(image, upright, page, i, options, turnedBefore));
+        var read = guessed != null ? guessed : Workers.map(page.shapes.size(), i -> length(page.shapes.get(i)),
+                i -> readLine(image, upright, page, i, page.verdicts.get(page.shapes.get(i).box()), options, turnedBefore));
 
         var rejected = new ArrayList<OcrLine>();
         for (var i = 0; i < read.length; i++)
@@ -114,13 +126,14 @@ public final class OneOcrOnnx implements AutoCloseable {
         return line.length() / Math.max(1, line.thickness());
     }
 
-    /** Reads line {@code i} of the page; {@code turned} is how far {@code upright} was turned from the original. */
-    OcrLine readLine(Raster original, Raster upright, PageLines page, int i, OcrOptions options, int turned)
+    /** Reads line {@code i} of the page; {@code known} is what the classifier said of it, or null; {@code turned} is how far {@code upright} was turned from the original. */
+    OcrLine readLine(Raster original, Raster upright, PageLines page, int i, ScriptVerdict known, OcrOptions options, int turned)
             throws OrtException, IOException {
         var shape = page.shapes.get(i);
         var picture = PageLines.picture(upright, shape);
-        var verdict = page.verdicts.get(shape.box());
-        if (verdict == null && (options.classifies() || page.aside(shape))) verdict = classifier.classify(picture);
+        var verdict = known;
+        if (verdict == null && page.aside(shape)) verdict = classifier.classify(picture);
+        if (verdict == null && options.classifies()) verdict = options.candidates().isEmpty() ? classifier.script(picture) : classifier.classify(picture);
         if (page.aside(shape) && verdict.flipScore() < 0) {
             Pictures.giveBack(picture);
             shape = shape.flip();

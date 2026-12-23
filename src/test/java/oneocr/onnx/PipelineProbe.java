@@ -48,10 +48,10 @@ public class PipelineProbe {
         var lineCount = Math.min(engine.maxLines, shapes.size());
         var selected = shapes.subList(0, lineCount);
         var lines = best(() -> Workers.map(lineCount,
-                i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0)));
+                i -> engine.readLine(image, image, page, i, page.verdicts.get(page.shapes.get(i).box()), OcrOptions.defaults(), 0)));
 
         var linesSerial = withLines(1, () -> best(() -> Workers.map(lineCount,
-                i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0))));
+                i -> engine.readLine(image, image, page, i, page.verdicts.get(page.shapes.get(i).box()), OcrOptions.defaults(), 0))));
 
         System.out.printf("  %-38s %7.0f ms%n", "whole page, rotation known", whole);
         System.out.printf("  %-38s %7.0f ms   (skipped when rotation is known)%n", "orientation search", orientation);
@@ -69,9 +69,9 @@ public class PipelineProbe {
             var pool = workers == 1 ? null : new java.util.concurrent.ForkJoinPool(workers);
             try {
                 var classifyAndRead = best(() -> on(pool, lineCount,
-                        i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0)));
+                        i -> engine.readLine(image, image, page, i, page.verdicts.get(page.shapes.get(i).box()), OcrOptions.defaults(), 0)));
                 var readOnly = best(() -> on(pool, lineCount,
-                        i -> engine.readLine(image, image, page, i, OcrOptions.defaults().script(ScriptGroup.LATIN), 0)));
+                        i -> engine.readLine(image, image, page, i, page.verdicts.get(page.shapes.get(i).box()), OcrOptions.defaults().script(ScriptGroup.LATIN), 0)));
                 var cropOnly = best(() -> on(pool, lineCount, i -> crop(image, selected.get(i))));
                 System.out.printf("    %2d workers   classify+read %7.0f   read only %7.0f   crop only %7.0f ms%n",
                         workers, classifyAndRead, readOnly, cropOnly);

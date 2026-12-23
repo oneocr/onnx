@@ -74,8 +74,10 @@ public final class Model implements AutoCloseable {
         var value = result.get(name).orElseThrow(() -> new IllegalStateException("model has no output " + name));
         var tensor = (OnnxTensor) value;
         var buffer = tensor.getFloatBuffer();
-        var data = new float[buffer.remaining()];
-        buffer.get(data);
+        // what comes is a copy already, normally an array of just this size
+        var whole = buffer.hasArray() && buffer.arrayOffset() == 0 && buffer.array().length == buffer.remaining();
+        var data = whole ? buffer.array() : new float[buffer.remaining()];
+        if (!whole) buffer.get(data);
         return new Tensor(data, tensor.getInfo().getShape());
     }
 

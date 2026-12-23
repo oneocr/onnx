@@ -135,14 +135,18 @@ public final class TextRecognizer implements AutoCloseable {
         var row = script.vocabSize * (long) Float.BYTES;
         var runs = new ArrayList<CharRun>();
         var previous = new int[]{-1};
-        var steps = reader.run(line, script.vocabSize, (scores, first, count) -> {
+        var steps = reader.run(line, script.vocabSize, (scores, first, count, notes) -> {
             for (var t = 0; t < count; t++) {
                 var step = scores.asSlice(t * row, row);
-                var best = Processor.runsKernels() ? KernelsNative.best(step, script.vocabSize, script.blankIndex()) : best(step, script.vocabSize);
-                if (best != previous[0] && best != script.blankIndex())
-                    runs.add(new CharRun(best == SPACE_INDEX ? " " : vocabulary.charAt(best), probability(step, script.vocabSize, best), first + t));
+                var kernels = Processor.runsKernels();
+                var best = kernels ? KernelsNative.best(step, script.vocabSize, script.blankIndex()) : best(step, script.vocabSize);
+                var starts = best != previous[0] && best != script.blankIndex();
+                var top = step.getAtIndex(JAVA_FLOAT, best);
+                var sum = kernels && (starts || evidence != null) ? KernelsNative.soften(step, script.vocabSize, top, Evidence.LEAST, notes) : 0;
+                if (starts) runs.add(new CharRun(best == SPACE_INDEX ? " " : vocabulary.charAt(best), kernels ? 1.0 / sum : probability(step, script.vocabSize, best), first + t));
                 previous[0] = best;
-                if (evidence != null) evidence.add(step, script.vocabSize, best);
+                if (evidence != null && kernels) evidence.add(step, notes, top, sum);
+                else if (evidence != null) evidence.add(step, script.vocabSize, best);
             }
         });
         return new RecognizedLine(split(ScriptGroup.leftwards(script.fileName()) ? RightToLeft.read(runs) : runs), steps, Double.NaN);

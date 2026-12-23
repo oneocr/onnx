@@ -170,16 +170,17 @@ public final class Raster {
     /** Resized by mixing the four pixels around each place, with no smoothing before: what the detector was trained on, and what oneocr.dll does, value for value. */
     Raster sampled(int toWidth, int toHeight) {
         var out = new float[toWidth * toHeight * CHANNELS];
-        sampled(toWidth, toHeight, (at, channel, value) -> out[at * CHANNELS + channel] = value);
+        sampled(toWidth, toHeight, (y, row) -> System.arraycopy(row, 0, out, y * row.length, row.length));
         return new Raster(toWidth, toHeight, out);
     }
 
-    interface Pixels {
-        void put(int at, int channel, float value);
+    interface Row {
+        /** Row {@code y}, in an array that is written over afterwards. */
+        void put(int y, float[] row);
     }
 
-    /** The same, handing each value to {@code out} so that it need not be written twice. */
-    void sampled(int toWidth, int toHeight, Pixels out) {
+    /** The same, handing each row to {@code out}, on several threads. */
+    void sampled(int toWidth, int toHeight, Row out) {
         double stepX = (double) width / toWidth, stepY = (double) height / toHeight;
         var x0 = new int[toWidth];
         var fx = new float[toWidth];
@@ -193,14 +194,15 @@ public final class Raster {
             var v = Math.clamp((y + 0.5) * stepY - 0.5, 0, height - 1);
             int above = Math.min((int) v, Math.max(0, height - 2)), below = Math.min(above + 1, height - 1);
             var fy = (float) (v - above);
-            var to = y * toWidth;
-            for (var x = 0; x < toWidth; x++, to++) {
+            var row = new float[toWidth * CHANNELS];
+            for (int x = 0, to = 0; x < toWidth; x++) {
                 int p = (above * width + x0[x]) * CHANNELS, q = (below * width + x0[x]) * CHANNELS;
-                for (var c = 0; c < CHANNELS; c++, p++, q++) {
+                for (var c = 0; c < CHANNELS; c++, p++, q++, to++) {
                     var upper = mix(at(p), at(p + next), fx[x]);
-                    out.put(to, c, mix(upper, mix(at(q), at(q + next), fx[x]), fy));
+                    row[to] = mix(upper, mix(at(q), at(q + next), fx[x]), fy);
                 }
             }
+            out.put(y, row);
         });
     }
 

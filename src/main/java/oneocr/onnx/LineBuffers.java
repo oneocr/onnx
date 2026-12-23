@@ -13,10 +13,15 @@ final class LineBuffers {
     /** Bytes above which the memory of an unusually long line is let go. */
     static final long KEEP = 6L << 20;
 
+    /** Scores that take more than this are lent from {@link #LARGE}: only CJK lines need so much, and there may be few. */
+    static final long ORDINARY = 1L << 20;
+
     static final Queue<LineBuffers> IDLE = new ConcurrentLinkedQueue<>();
+    static final Queue<Room> LARGE = new ConcurrentLinkedQueue<>();
 
     final Room[] sides = {new Room(), new Room()};
-    final Room scratch = new Room(), scores = new Room(), jobs = new Room();
+    final Room scratch = new Room(), scores = new Room(), notes = new Room(), jobs = new Room();
+    private Room large;
     final MemorySegment job = jobs.of(Stage.LONGS * (long) Long.BYTES);
 
     static LineBuffers borrow() {
@@ -25,8 +30,20 @@ final class LineBuffers {
     }
 
     void giveBack() {
-        if (sides[0].size() + sides[1].size() + scratch.size() + scores.size() <= KEEP) IDLE.add(this);
-        else for (var room : new Room[]{sides[0], sides[1], scratch, scores, jobs}) room.release();
+        if (large != null) LARGE.add(large);
+        large = null;
+        if (sides[0].size() + sides[1].size() + scratch.size() + scores.size() + notes.size() <= KEEP) IDLE.add(this);
+        else close();
+    }
+
+    private void close() {
+        for (var room : new Room[]{sides[0], sides[1], scratch, scores, notes, jobs}) room.release();
+    }
+
+    /** Lets go of all that are not in use. */
+    static void release() {
+        for (var idle = IDLE.poll(); idle != null; idle = IDLE.poll()) idle.close();
+        for (var room = LARGE.poll(); room != null; room = LARGE.poll()) room.release();
     }
 
     LinePlanes first(int channels, int width, int height) {
@@ -46,7 +63,14 @@ final class LineBuffers {
         return scratch.of(bytes);
     }
 
+    MemorySegment notes(long bytes) {
+        return notes.of(bytes);
+    }
+
     MemorySegment scores(long bytes) {
-        return scores.of(bytes).asSlice(0, bytes);
+        if (bytes <= ORDINARY) return scores.of(bytes).asSlice(0, bytes);
+        if (large == null) large = LARGE.poll();
+        if (large == null) large = new Room();
+        return large.of(bytes).asSlice(0, bytes);
     }
 }

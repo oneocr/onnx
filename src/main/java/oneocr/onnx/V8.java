@@ -38,6 +38,18 @@ record V8(float a, float b, float c, float d, float e, float f, float g, float h
                 Math.fma(o.e, k, e), Math.fma(o.f, k, f), Math.fma(o.g, k, g), Math.fma(o.h, k, h));
     }
 
+    V8 times(V8 o) {
+        return new V8(a * o.a, b * o.b, c * o.c, d * o.d, e * o.e, f * o.f, g * o.g, h * o.h);
+    }
+
+    V8 times(float k) {
+        return new V8(a * k, b * k, c * k, d * k, e * k, f * k, g * k, h * k);
+    }
+
+    float sum() {
+        return a + b + (c + d) + (e + f + (g + h));
+    }
+
     V8 max(V8 o) {
         return new V8(a > o.a ? a : o.a, b > o.b ? b : o.b, c > o.c ? c : o.c, d > o.d ? d : o.d,
                 e > o.e ? e : o.e, f > o.f ? f : o.f, g > o.g ? g : o.g, h > o.h ? h : o.h);

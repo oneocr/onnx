@@ -3,7 +3,7 @@ package oneocr.onnx;
 import java.lang.foreign.MemorySegment;
 import java.util.*;
 
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
+import static java.lang.foreign.ValueLayout.*;
 
 /** What the recognizer thought at each step of a line: every character it gave more than 1 in 10,000, with the logarithm of its probability. */
 final class Evidence {
@@ -42,6 +42,12 @@ final class Evidence {
             }
         }
         keep(ids, found, i -> row[i] - top, Math.log(sum));
+    }
+
+    /** The same with what {@link Softmax#soften} found: the characters above {@link #LEAST} against the best, and the sum over all. */
+    void add(MemorySegment scores, MemorySegment found, float top, double sum) {
+        var ids = found.asSlice(Integer.BYTES, found.get(JAVA_INT, 0) * (long) Integer.BYTES).toArray(JAVA_INT);
+        keep(ids, ids.length, i -> scores.getAtIndex(JAVA_FLOAT, i) - top, Math.log(sum));
     }
 
     private static float highest(float[] values, int from, int to) {

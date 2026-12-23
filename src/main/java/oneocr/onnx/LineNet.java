@@ -19,6 +19,8 @@ final class LineNet {
     final List<LineStage> stages = new ArrayList<>();
     final Arena arena;
     final String output;
+    /** The first stage in a faster form, or null. */
+    final PixelStage pixels;
     int above;
 
     /** Takes the leading convolutions of the model. Fails on anything it does not know, and then ONNX Runtime does the whole model. */
@@ -38,6 +40,7 @@ final class LineNet {
         }
         if (stages.isEmpty()) throw new IllegalArgumentException("not a line network");
         output = last;
+        pixels = PixelStage.of(stages.getFirst(), model.weights.get(model.nodes.getFirst().inputs.get(1)), arena);
     }
 
     /** The value that the layer taken last leaves. */
@@ -92,7 +95,7 @@ final class LineNet {
     }
 
     Tensor run(Raster line, LineBuffers buffers) {
-        var at = stages.getFirst().run(line, above, buffers);
+        var at = pixels != null ? pixels.run(line, above, buffers) : stages.getFirst().run(line, above, buffers);
         for (var stage : stages.subList(1, stages.size())) at = stage.run(at, buffers);
         var out = new float[outputs() * at.height * at.width];
         gather(at.data, at.row, at.plane, outputs(), at.width, at.height, MemorySegment.ofArray(out));

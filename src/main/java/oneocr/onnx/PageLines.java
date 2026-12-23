@@ -44,8 +44,7 @@ final class PageLines {
 
     /** The lines of a page as it lies there. */
     static PageLines find(Raster page, List<LineShape> shapes, boolean vertical, ScriptClassifier classifier, TextRecognizer recognizer) throws OrtException, IOException {
-        var asked = IntStream.range(0, shapes.size()).filter(i -> shapes.get(i).vertical() == vertical).boxed()
-                .sorted(Comparator.comparingDouble(i -> -shapes.get(i).length())).limit(ASKED).toList();
+        var asked = asked(shapes, vertical);
         var answers = Workers.map(asked.size(), i -> {
             var picture = picture(page, shapes.get(asked.get(i)));
             var verdict = classifier.classify(picture);
@@ -67,6 +66,17 @@ final class PageLines {
         // what was said of a line the wrong way up is worth nothing for its script
         if (flipped) known.clear();
         return new PageLines(vertical, rows(turned, vertical), (vertical && !writing ? 90 : 0) + (flipped ? 180 : 0), writing, known);
+    }
+
+    /** The longest of the page's own lines. */
+    static List<Integer> asked(List<LineShape> shapes, boolean vertical) {
+        return IntStream.range(0, shapes.size()).filter(i -> shapes.get(i).vertical() == vertical).boxed()
+                .sorted(Comparator.comparingDouble(i -> -shapes.get(i).length())).limit(ASKED).toList();
+    }
+
+    /** The lines of a page with lines that run across, known to be upside down. */
+    static PageLines upsideDown(List<LineShape> shapes) {
+        return new PageLines(false, rows(shapes.stream().map(s -> s.vertical() ? s : s.flip()).toList(), false), 180, false, new IdentityHashMap<>());
     }
 
     /** The page's own lines first, then those that run across them. */

@@ -4,11 +4,8 @@ import ai.onnxruntime.*;
 
 import java.io.*;
 import java.lang.foreign.Arena;
-import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.*;
-
-import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 
 public final class TextDetector implements AutoCloseable {
     /** {@code maxSide} for the size that the detector was made for. */
@@ -23,18 +20,22 @@ public final class TextDetector implements AutoCloseable {
     static final String DATA = "data", IM_INFO = "im_info";
 
     final Model model;
+    /** How the pixels go in; null if as they are. */
+    final PixelCodes codes;
 
     public TextDetector(OrtEnvironment env, Path file) throws OrtException {
         this(env, file, false);
     }
 
     public TextDetector(OrtEnvironment env, Path file, boolean gpu) throws OrtException {
-        this.model = gpu ? new Model(env, file, true, Threads.detector()) : open(env, file);
+        var faster = gpu ? null : read(file);
+        codes = gpu ? null : faster.codes;
+        model = gpu ? new Model(env, file, true, Threads.detector()) : new Model(env, faster.model, Threads.detector());
     }
 
-    static Model open(OrtEnvironment env, Path file) throws OrtException {
+    static FasterDetector read(Path file) {
         try {
-            return new Model(env, FasterUpsampling.of(file), Threads.detector());
+            return new FasterDetector(file);
         } catch (IOException unreadable) {
             throw new UncheckedIOException(unreadable);
         }
@@ -42,12 +43,14 @@ public final class TextDetector implements AutoCloseable {
 
     public List<DetectionMaps> run(Raster image, int maxSide) throws OrtException {
         var target = targetSize(image.width, image.height, maxSide);
-        int width = target[0], height = target[1], plane = width * height;
+        return run(image, target[0], target[1], image.width, image.height);
+    }
+
+    private List<DetectionMaps> run(Raster image, int width, int height, int originalWidth, int originalHeight) throws OrtException {
+        if (codes == null) return run(model.floats(Tensors.chw(image.sampled(width, height), false, false), 1, Raster.CHANNELS, height, width), width, height, originalWidth, originalHeight);
         try (var arena = Arena.ofShared()) {
-            var room = arena.allocate(JAVA_FLOAT, (long) Raster.CHANNELS * plane);
-            image.sampled(width, height, (at, channel, value) -> room.setAtIndex(JAVA_FLOAT, (long) channel * plane + at, value));
-            var pixels = room.asByteBuffer().order(ByteOrder.nativeOrder()).asFloatBuffer();
-            return run(OnnxTensor.createTensor(model.env, pixels, new long[]{1, Raster.CHANNELS, height, width}), width, height, image.width, image.height);
+            var pixels = codes.of(image, width, height, arena);
+            return run(OnnxTensor.createTensor(model.env, pixels, new long[]{1, height / 2, width / 2, FirstLayer.CHANNELS}, OnnxJavaType.UINT8), width, height, originalWidth, originalHeight);
         }
     }
 
@@ -78,7 +81,7 @@ public final class TextDetector implements AutoCloseable {
         var width = resized.width;
         var height = resized.height;
 
-        return run(model.floats(Tensors.chw(resized, false, false), 1, Raster.CHANNELS, height, width), width, height, originalWidth, originalHeight);
+        return run(resized, width, height, originalWidth, originalHeight);
     }
 
     private List<DetectionMaps> run(OnnxTensor data, int width, int height, int originalWidth, int originalHeight) throws OrtException {

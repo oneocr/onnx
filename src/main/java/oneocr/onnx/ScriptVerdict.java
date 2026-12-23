@@ -16,4 +16,11 @@ record ScriptVerdict(int scriptIndex, float flipScore, float[] scores) {
     float scoreAt(int index) {
         return index >= 0 && index < scores.length ? scores[index] : Float.NEGATIVE_INFINITY;
     }
+
+    /** How far the script is ahead of the next one. */
+    float lead() {
+        var next = Float.NEGATIVE_INFINITY;
+        for (var i = 0; i < scores.length; i++) if (i != scriptIndex) next = Math.max(next, scores[i]);
+        return scores[scriptIndex] - next;
+    }
 }

@@ -7,10 +7,10 @@ import static oneocr.onnx.Protobuf.*;
 
 /** A constant tensor of a model. */
 final class OnnxWeights {
-    static final int DIMS = 1, FLOATS = 4, NAME = 8, RAW = 9;
+    static final int DIMS = 1, FLOATS = 4, INTEGERS = 5, NAME = 8, RAW = 9;
 
     final ByteBuffer source;
-    final List<Long> dims = new ArrayList<>();
+    final List<Long> dims = new ArrayList<>(), integers = new ArrayList<>();
     String name = "";
     ByteBuffer values;
 
@@ -22,6 +22,10 @@ final class OnnxWeights {
                     if (bytes == null) dims.add(value);
                     else for (var b = bytes.duplicate(); b.hasRemaining(); ) dims.add(varint(b));
                 }
+                case INTEGERS -> {
+                    if (bytes == null) integers.add(value);
+                    else for (var b = bytes.duplicate(); b.hasRemaining(); ) integers.add(varint(b));
+                }
                 case NAME -> name = text(bytes);
                 case FLOATS, RAW -> values = bytes;
                 default -> { }
@@ -31,6 +35,12 @@ final class OnnxWeights {
 
     int dim(int axis) {
         return dims.get(axis).intValue();
+    }
+
+    /** Small numbers, where they are stored as such. */
+    List<Long> integers() {
+        if (integers.isEmpty()) throw new IllegalArgumentException(name + " does not hold whole numbers");
+        return integers;
     }
 
     float[] floats() {

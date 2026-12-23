@@ -42,8 +42,8 @@ final class LineReader implements AutoCloseable {
     }
 
     interface Steps {
-        /** {@code count} steps from {@code first} on, in memory that is written over afterwards. */
-        void read(MemorySegment scores, int first, int count);
+        /** {@code count} steps from {@code first} on, in memory that is written over afterwards; {@code notes} is room for {@link Softmax#soften}. */
+        void read(MemorySegment scores, int first, int count, MemorySegment notes);
     }
 
     /** Hands the scores of a line to {@code reader}, {@code size} for each step, and returns the number of steps. */
@@ -53,6 +53,7 @@ final class LineReader implements AutoCloseable {
             var features = net != null ? net.run(line, buffers)
                     : new Tensor(Tensors.chw(line, true, true), new long[]{1, Raster.CHANNELS, line.height, line.width});
             var room = buffers.scores((long) STEPS * size * Float.BYTES);
+            var notes = buffers.notes((size + 1L + 32) * Integer.BYTES);
             try (var input = middle.floats(features.data, features.shape);
                  var found = middle.session.run(Map.of(net != null ? net.output : DATA, input))) {
                 var states = Model.copy(found, joint);
@@ -64,7 +65,7 @@ final class LineReader implements AutoCloseable {
                     try (var in = OnnxTensor.createTensor(last.env, FloatBuffer.wrap(states.data, first * inputs, count * inputs), new long[]{count, 1, inputs});
                          var out = OnnxTensor.createTensor(last.env, view, new long[]{count, 1, size});
                          var done = last.session.run(Map.of(joint, in), Map.of(scores, out))) {
-                        reader.read(piece, first, count);
+                        reader.read(piece, first, count, notes);
                     }
                 }
                 return steps;

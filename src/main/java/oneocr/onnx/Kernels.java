@@ -233,6 +233,18 @@ final class Kernels {
             }
     }
 
+    /** See {@link Softmax#soften}. */
+    @Export(name = "soften")
+    static float soften(Address p, int count, float top, float least, Address found) {
+        return Softmax.soften(p, count, top, least, found);
+    }
+
+    /** See {@link Colours#pixels}. */
+    @Export(name = "pixels", critical = true)
+    static void pixels(Address px, Address weights, Address bias, Address ring, Address out, long outRow, long outPlane, int width, int height, int above, int from, int to) {
+        Colours.pixels(px, weights, bias, ring, out, outRow, outPlane, width, height, above, from, to);
+    }
+
     /** Where the greatest of {@code count} values is, at least eight; {@code likely} is looked at first. */
     @Export(name = "best")
     static int best(Address p, int count, int likely) {
