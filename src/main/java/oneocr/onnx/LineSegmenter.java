@@ -7,6 +7,8 @@ public final class LineSegmenter {
     static final int[] DY = {-1, -1, -1, 0, 0, 1, 1, 1}, DX = {-1, 0, 1, -1, 1, -1, 0, 1};
     static final int MIN_PIXELS = 3;
     static final double MIN_SIDE = 4.0;
+    /** The mean score of its cells below which an outline is no text but something seen between two lines. */
+    static final double LEAST_SCORE = 0.65;
 
     private LineSegmenter() {}
 
@@ -44,7 +46,7 @@ public final class LineSegmenter {
         for (var group : groups.values()) {
             if (group.size() < MIN_PIXELS) continue;
             var shape = LineShapes.build(group, maps, vertical);
-            if (shape != null) out.add(shape);
+            if (shape != null && shape.score() >= LEAST_SCORE) out.add(shape);
         }
         return out;
     }

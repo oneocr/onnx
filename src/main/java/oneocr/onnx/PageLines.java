@@ -94,7 +94,7 @@ final class PageLines {
             half -= line.length();
             if (half <= 0) break;
         }
-        return (angle + slope + 360) % 360;
+        return Math.round((angle + slope + 360) * 100) / 100.0 % 360;
     }
 
     /** The lines that were read, in order: rows of a right-to-left script run from the right to the left. */

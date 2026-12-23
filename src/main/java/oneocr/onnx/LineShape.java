@@ -3,11 +3,30 @@ package oneocr.onnx;
 /**
  * A line of text as it lies on the page: a box in a frame that is turned by {@code slope} radians about
  * the page's corner. Without a slope the frame is the page itself. A vertical line runs downwards; a
- * flipped one runs the other way, to the left or upwards, because the page lies upside down.
+ * flipped one runs the other way, to the left or upwards, because the page lies upside down. {@code bend} is
+ * how far the middle of a line on curved paper lies below its ends in that frame, or to the right of them.
  */
-record LineShape(LineBox box, double slope, double score, boolean vertical, boolean flipped) {
+record LineShape(LineBox box, double slope, double score, boolean vertical, boolean flipped, double bend) {
+    LineShape(LineBox box, double slope, double score, boolean vertical, boolean flipped) {
+        this(box, slope, score, vertical, flipped, 0);
+    }
+
     LineShape flip() {
-        return new LineShape(box, slope, score, vertical, !flipped);
+        return new LineShape(box, slope, score, vertical, !flipped, bend);
+    }
+
+    /** How far the line departs from its box at a place between 0 and 1 from the left or the top of the page; on the mean not at all. */
+    double off(double place) {
+        return bend * (1.0 / 3 - (2 * place - 1) * (2 * place - 1));
+    }
+
+    /** A bent line as a straight one where {@code piece} lies, to compare the two. */
+    LineShape beside(LineShape piece) {
+        if (bend == 0) return this;
+        var c = piece.corners();
+        double x = (c[0] + c[2] + c[4] + c[6]) / 4, y = (c[1] + c[3] + c[5] + c[7]) / 4, cos = Math.cos(slope), sin = Math.sin(slope);
+        double along = vertical ? y * cos - x * sin - box.y() : x * cos + y * sin - box.x(), off = off(Math.clamp(along / length(), 0, 1));
+        return new LineShape(new LineBox(box.x() + (vertical ? off : 0), box.y() + (vertical ? 0 : off), box.width(), box.height()), slope, score, vertical, flipped);
     }
 
     double length() {
@@ -24,7 +43,8 @@ record LineShape(LineBox box, double slope, double score, boolean vertical, bool
      */
     double[] stretch(double from, double to, boolean asWritten) {
         double a = (flipped ? 1 - to : from) * length(), b = (flipped ? 1 - from : to) * length();
-        var c = vertical ? corners(box.x(), box.y() + a, box.right(), box.y() + b) : corners(box.x() + a, box.y(), box.x() + b, box.bottom());
+        var off = off((a + b) / 2 / length()) * (1 - (to - from));
+        var c = vertical ? corners(box.x() + off, box.y() + a, box.right() + off, box.y() + b) : corners(box.x() + a, box.y() + off, box.x() + b, box.bottom() + off);
         var turns = asWritten ? 0 : (vertical ? 1 : 0) + (flipped ? 2 : 0);
         var out = new double[8];
         for (var i = 0; i < 8; i++) out[i] = c[(i + 2 * turns) % 8];

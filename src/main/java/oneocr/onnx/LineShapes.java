@@ -17,6 +17,9 @@ public final class LineShapes {
     /** How many times its height a line must be long for the centres of its cells to give its direction. */
     static final double LONG = 3, STEEPEST = toRadians(40);
 
+    /** A line this many times as long as high may be bent; a bend below this part of its height is left alone, and above this part of its length not believed. */
+    static final double BENDS = 5, SLIGHT = 0.06, SHARP = 0.05;
+
     /** Columns of cells at each end that say where the line ends. */
     static final int ENDS = 3;
 
@@ -51,7 +54,36 @@ public final class LineShapes {
         var top = mean(vertical ? from : quads, q -> down(q, 0, cos, sin) + down(q, 2, cos, sin));
         var bottom = mean(vertical ? to : quads, q -> down(q, 4, cos, sin) + down(q, 6, cos, sin));
         if (right - left < LineSegmenter.MIN_SIDE || bottom - top < LineSegmenter.MIN_SIDE) return null;
-        return new LineShape(new LineBox(left, top, right - left, bottom - top), slope, score / cells.size(), vertical, false);
+        var bend = vertical ? bend(quads, 1, top, bottom, right - left, cos, sin) : bend(quads, 0, left, right, bottom - top, cos, sin);
+        return new LineShape(new LineBox(left, top, right - left, bottom - top), slope, score / cells.size(), vertical, false, bend);
+    }
+
+    /**
+     * The bend of a long line, from a parabola through the centres of its cells; 0 where it is too small to
+     * matter, or where the middle or an end has no cells to say so.
+     */
+    static double bend(List<double[]> quads, int axis, double from, double to, double thick, double cos, double sin) {
+        if (to - from < BENDS * thick) return 0;
+        var third = new int[3];
+        // the sums for y = a + b t + c t t, with t from -1 to 1 along the line
+        double s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0, n = quads.size();
+        for (var q : quads) {
+            double x = centre(q, 0), y = centre(q, 1), u = x * cos + y * sin, v = y * cos - x * sin;
+            double t = 2 * ((axis == 0 ? u : v) - from) / (to - from) - 1, d = axis == 0 ? v : u;
+            third[(int) clamp((t + 1) * 1.5, 0, 2)]++;
+            s1 += t;
+            s2 += t * t;
+            s3 += t * t * t;
+            s4 += t * t * t * t;
+            y0 += d;
+            y1 += d * t;
+            y2 += d * t * t;
+        }
+        if (min(third[0], min(third[1], third[2])) * 6 < n) return 0;
+        var whole = n * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s2 * s3) + s2 * (s1 * s3 - s2 * s2);
+        if (abs(whole) < 1e-9) return 0;
+        var c = (n * (s2 * y2 - s3 * y1) - s1 * (s1 * y2 - s2 * y1) + y0 * (s1 * s3 - s2 * s2)) / whole;
+        return abs(c) < SLIGHT * thick || abs(c) > SHARP * (to - from) ? 0 : -c;
     }
 
     static int place(int cell, int cols, boolean vertical) {

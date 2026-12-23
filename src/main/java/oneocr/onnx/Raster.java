@@ -219,8 +219,9 @@ public final class Raster {
                     along = 1 - along;
                     down = 1 - down;
                 }
-                double u = line.vertical() ? box.right() - down * box.width() : box.x() + along * box.width();
-                double v = box.y() + (line.vertical() ? along : down) * box.height();
+                var off = line.off(along);
+                double u = line.vertical() ? box.right() - down * box.width() + off : box.x() + along * box.width();
+                double v = line.vertical() ? box.y() + along * box.height() : box.y() + down * box.height() + off;
                 double sx = Math.clamp(u * cos - v * sin - 0.5, 0, width - 1), sy = Math.clamp(v * cos + u * sin - 0.5, 0, height - 1);
                 int x0 = (int) sx, y0 = (int) sy, x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1);
                 float fx = (float) (sx - x0), fy = (float) (sy - y0);

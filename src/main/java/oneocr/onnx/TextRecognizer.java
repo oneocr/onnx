@@ -34,6 +34,7 @@ public final class TextRecognizer implements AutoCloseable {
     final Map<ScriptGroup, LineReader> fast = new ConcurrentHashMap<>();
     final Map<ScriptGroup, Vocabulary> vocabularies = new ConcurrentHashMap<>();
 
+    final Map<ScriptGroup, Optional<DoubtFilter>> filters = new ConcurrentHashMap<>();
     final boolean gpu;
 
     public TextRecognizer(OrtEnvironment env, ModelPaths paths, boolean gpu) {
@@ -76,21 +77,40 @@ public final class TextRecognizer implements AutoCloseable {
     }
 
     public RecognizedLine recognize(Raster crop, ScriptGroup script) throws OrtException, IOException {
+        return recognize(crop, script, false);
+    }
+
+    /** With {@code judged}, the line also gets a belief, if there is a network to work it out. */
+    RecognizedLine recognize(Raster crop, ScriptGroup script, boolean judged) throws OrtException, IOException {
+        var filter = judged ? filter(script) : Optional.<DoubtFilter>empty();
+        if (filter.isEmpty()) return read(crop, script, null);
+        var evidence = new Evidence();
+        var line = read(crop, script, evidence);
+        return new RecognizedLine(line.words(), line.steps(), filter.get().belief(evidence));
+    }
+
+    private Optional<DoubtFilter> filter(ScriptGroup script) throws IOException {
+        var filter = filters.get(script);
+        if (filter == null) filters.put(script, filter = DoubtFilter.open(paths, vocabulary(script), script));
+        return filter;
+    }
+
+    private RecognizedLine read(Raster crop, ScriptGroup script, Evidence evidence) throws OrtException, IOException {
         var width = crop.height == HEIGHT ? crop.width : Math.max(MIN_WIDTH, (int) Math.round(HEIGHT * (double) crop.width / crop.height));
         var resized = crop.height == HEIGHT ? crop : crop.resize(width, HEIGHT);
         open(script);
         var line = fast.get(script);
-        if (line != null) return decode(line, resized, script, vocabulary(script));
+        if (line != null) return decode(line, resized, script, vocabulary(script), evidence);
         var session = models.get(script);
         var data = session.floats(Tensors.chw(resized, true, true), 1, Raster.CHANNELS, HEIGHT, width);
         var lengths = session.ints(new int[]{width / STEP_DIVISOR}, 1);
         try (data; lengths) {
             var out = session.run(Map.of(DATA, data, SEQ_LENGTHS, lengths), LOGSOFTMAX);
-            return decode(out.get(LOGSOFTMAX), script, vocabulary(script));
+            return decode(out.get(LOGSOFTMAX), script, vocabulary(script), evidence);
         }
     }
 
-    static RecognizedLine decode(Tensor logits, ScriptGroup script, Vocabulary vocabulary) {
+    static RecognizedLine decode(Tensor logits, ScriptGroup script, Vocabulary vocabulary, Evidence evidence) {
         var vocabSize = logits.dim(logits.rank() - 1);
         var steps = logits.length() / Math.max(vocabSize, 1);
         var blank = script.blankIndex();
@@ -100,17 +120,18 @@ public final class TextRecognizer implements AutoCloseable {
         for (var t = 0; t < steps; t++) {
             var base = t * vocabSize;
             var best = Tensors.argmax(logits.data, base, vocabSize);
+            if (evidence != null) evidence.add(logits.data, base, vocabSize);
             if (best != previous && best != blank) {
                 var text = best == SPACE_INDEX ? " " : vocabulary.charAt(best);
                 runs.add(new CharRun(text, Math.exp(logits.at(base + best)), t));
             }
             previous = best;
         }
-        return new RecognizedLine(split(ScriptGroup.leftwards(script.fileName()) ? RightToLeft.read(runs) : runs), steps);
+        return new RecognizedLine(split(ScriptGroup.leftwards(script.fileName()) ? RightToLeft.read(runs) : runs), steps, Double.NaN);
     }
 
     /** The same from scores before the softmax, looked at piece by piece as they are worked out. */
-    static RecognizedLine decode(LineReader reader, Raster line, ScriptGroup script, Vocabulary vocabulary) throws OrtException {
+    static RecognizedLine decode(LineReader reader, Raster line, ScriptGroup script, Vocabulary vocabulary, Evidence evidence) throws OrtException {
         var row = script.vocabSize * (long) Float.BYTES;
         var runs = new ArrayList<CharRun>();
         var previous = new int[]{-1};
@@ -121,9 +142,10 @@ public final class TextRecognizer implements AutoCloseable {
                 if (best != previous[0] && best != script.blankIndex())
                     runs.add(new CharRun(best == SPACE_INDEX ? " " : vocabulary.charAt(best), probability(step, script.vocabSize, best), first + t));
                 previous[0] = best;
+                if (evidence != null) evidence.add(step, script.vocabSize, best);
             }
         });
-        return new RecognizedLine(split(ScriptGroup.leftwards(script.fileName()) ? RightToLeft.read(runs) : runs), steps);
+        return new RecognizedLine(split(ScriptGroup.leftwards(script.fileName()) ? RightToLeft.read(runs) : runs), steps, Double.NaN);
     }
 
     static int best(MemorySegment scores, int count) {

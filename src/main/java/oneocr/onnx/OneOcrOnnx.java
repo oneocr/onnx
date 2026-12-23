@@ -99,7 +99,14 @@ public final class OneOcrOnnx implements AutoCloseable {
         var read = Workers.map(page.shapes.size(), i -> length(page.shapes.get(i)),
                 i -> readLine(image, upright, page, i, options, turnedBefore));
 
-        return new OcrResult().lines(page.inOrder(read)).imageAngle(page.angle).textAngle(page.turn());
+        var rejected = new ArrayList<OcrLine>();
+        for (var i = 0; i < read.length; i++)
+            if (read[i] instanceof OcrLine line && !believed(line, options)) {
+                rejected.add(line);
+                read[i] = null;
+            }
+
+        return new OcrResult().rejected(rejected).lines(page.inOrder(read)).imageAngle(page.angle).textAngle(page.turn());
     }
 
     /** How long a line is for its height, which is what reading it costs. */
@@ -121,17 +128,20 @@ public final class OneOcrOnnx implements AutoCloseable {
             verdict = classifier.classify(picture);
         }
         var script = options.classifies() ? script(verdict, options) : options.script();
-        var recognized = recognizer.recognize(picture, script);
+        var recognized = recognizer.recognize(picture, script, options.strictness() > 0);
         Pictures.giveBack(picture);
-        if (recognized.words().isEmpty()) return null;
 
         var words = words(recognized, shape, page.verticalWriting && shape.vertical(), turned, original);
-        if (confidence(words) < options.leastConfidence()) return null;
         var text = String.join(" ", words.stream().map(OcrWord::getText).toList());
-        if (text.isBlank()) return null;
 
         var bounds = Geometry.mapBack(shape.stretch(0, 1, page.verticalWriting && shape.vertical()), turned, original.width, original.height);
-        return new OcrLine().text(text).bounds(bounds).vertical(page.verticalWriting && shape.vertical()).script(script.fileName()).words(words);
+        return new OcrLine().text(text).bounds(bounds).vertical(page.verticalWriting && shape.vertical()).script(script.fileName()).belief(recognized.belief()).words(words);
+    }
+
+    static boolean believed(OcrLine line, OcrOptions options) {
+        var judged = !Double.isNaN(line.getBelief());
+        return !line.getText().isBlank() && !(judged && line.getBelief() < options.strictness() * DoubtFilter.limit(ScriptGroup.byName(line.getScript()).orElseThrow()))
+                && confidence(line.getWords()) >= options.leastConfidence(judged);
     }
 
     /** The mean over the characters of a line. */
@@ -154,10 +164,8 @@ public final class OneOcrOnnx implements AutoCloseable {
     /**
      * The highest scoring of the allowed scripts, rather than the highest scoring of all ten.
      *
-     * <p>This is what a caller who knows the document is, say, Latin and CJK should use. The
-     * classifier's raw label is noisy — on a rendered English page it sent 21 of 23 lines to the
-     * Cyrillic recognizer — and confining it to what can actually occur fixes the misrouting without
-     * forcing one script on every line, which is what breaks a mixed document.
+     * <p>This is what a caller who knows the document is, say, Latin and CJK should use. It keeps
+     * lines apart that a single forced script would spoil in a mixed document.
      */
     ScriptGroup bestCandidate(ScriptVerdict verdict, Set<ScriptGroup> candidates) {
         ScriptGroup best = null;

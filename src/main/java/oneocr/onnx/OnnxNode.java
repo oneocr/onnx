@@ -11,6 +11,8 @@ final class OnnxNode {
     final List<String> inputs = new ArrayList<>(), outputs = new ArrayList<>();
     final Map<String, List<Long>> attributes = new HashMap<>();
     final Map<String, String> texts = new HashMap<>();
+    /** The value of a Constant. */
+    OnnxWeights tensor;
     String type = "";
 
     OnnxNode(ByteBuffer source) {
@@ -31,6 +33,7 @@ final class OnnxNode {
         var numbers = new ArrayList<Long>();
         fields(source, (number, value, bytes) -> {
             if (number == 1) name[0] = text(bytes);
+            if (number == 5) tensor = new OnnxWeights(bytes);
             if (number == 4) texts.put(name[0], text(bytes));
             if (number == 3 || number == 8 && bytes == null) numbers.add(value);
             else if (number == 8) for (var b = bytes.duplicate(); b.hasRemaining(); ) numbers.add(varint(b));

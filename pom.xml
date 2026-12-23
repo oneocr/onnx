@@ -7,7 +7,7 @@
 
     <groupId>io.github.oneocr</groupId>
     <artifactId>oneocr-onnx</artifactId>
-    <version>2.1</version>
+    <version>2.2</version>
     <packaging>jar</packaging>
 
     <description>The OneOCR pipeline in pure Java over ONNX Runtime. Runs on Windows, Linux and macOS with no oneocr.dll.</description>

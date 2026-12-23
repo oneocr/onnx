@@ -21,14 +21,15 @@ Same machine, same pages, same Java program around both. Lower is better, except
 | **14 languages**, 28 pages, 82,201 characters: wrong | 0.151 % | **0.146 %** | **0.146 %** |
 | **Sloped, blurred, noisy, tiny print**, 8 pages, 39,833 characters: wrong | 0.148 % | **0.088 %** | **0.088 %** |
 | **Old scanned forms** (FUNSD test set), 50 pages: words found | **93.2 %** | 93.0 % | 93.0 % |
-| the same, of the words given, how many are right | **91.7 %** | 91.0 % | 91.1 % |
+| the same, of the words given, how many are right | **91.7 %** | 91.5 % | 91.6 % |
+| **Pages bent like an open book**, by 3 % of the width, 8 pages: wrong | 0.168 % | **0.138 %** | not measured |
 | Time a page, languages | 2604 ms | **1017 ms** | 2471 ms |
 | Time a page, spoiled print | 3457 ms | **1223 ms** | 3272 ms |
 | Time a page, forms | 1116 ms | **751 ms** | 894 ms |
 | Memory at its height, languages | 1256 MB | **639 MB** | 814 MB |
 | Memory at its height, forms | **394 MB** | 598 MB | 611 MB |
 
-In plain words: **on clean and on spoiled print it reads as well as the DLL or better; on old, dirty forms it finds as many words, and gives a little more stray text than the DLL.** (On 149 further forms of the same set both found 94.1 %; of the words given, 92.6 % were right here and 93.3 % there.) It takes between 35 and 70 percent of the DLL's time. On small pages it needs more memory.
+In plain words: **on clean and on spoiled print it reads as well as the DLL or better; on old, dirty forms the two are level**: the difference there is smaller than what another choice of pages would make. It takes between 35 and 70 percent of the DLL's time. On small pages it needs more memory.
 
 The languages are English, German, French, Russian, Ukrainian, Greek, Arabic, Hebrew, Hindi, Thai, Tamil, Chinese, Japanese and Korean: the Universal Declaration of Human Rights, once clean and once sloped, blurred and noisy. The machine was a laptop with a Ryzen 7 5800H, warm, held at 2.0 of its 3.2 GHz and in use, so compare within a row and expect shorter times. Three hundred pages in one process gave the same text every time, and the memory stayed level.
 
@@ -39,6 +40,8 @@ Other projects that call the DLL read exactly what the DLL reads. Some reimpleme
 The models are Microsoft's. They are not here and never will be. Run [`oneocr/modelex`](https://github.com/oneocr/modelex) **once on a Windows 11 machine** to take them out of your own installation. That writes `~/oneocr/models/`. Copy the folder to wherever you want to run OCR; from then on Windows is out of the picture.
 
 If you made that folder before version 2.1, make it again: earlier versions of modelex listed the Hebrew and Arabic letters backwards, and the text in those scripts was wrong. The library tells you when it meets such a list.
+
+If you made it before version 2.2, run modelex once more with `--no-vocab`, which takes seconds. It adds the folder `rejection`: the small networks with which OneOCR tells text from stains and signatures. Without them the library works as before and gives more stray text.
 
 ## Use
 

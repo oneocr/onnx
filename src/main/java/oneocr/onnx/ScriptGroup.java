@@ -3,7 +3,7 @@ package oneocr.onnx;
 import java.util.*;
 
 public enum ScriptGroup {
-    CJK(32632), CYRILLIC(548), LATIN(415), ARABIC(221), DEVANAGARI(237),
+    CJK(32632), LATIN(548), CYRILLIC(415), ARABIC(221), DEVANAGARI(237),
     GREEK(244), THAI(199), HEBREW(201), TAMIL(179);
 
     public final int vocabSize;
@@ -36,7 +36,7 @@ public enum ScriptGroup {
     }
 
     static final ScriptGroup[] BY_CLASSIFIER_INDEX =
-            {CJK, CYRILLIC, LATIN, ARABIC, DEVANAGARI, GREEK, THAI, HEBREW, TAMIL};
+            {CJK, LATIN, CYRILLIC, ARABIC, DEVANAGARI, GREEK, THAI, HEBREW, TAMIL};
 
     public static Optional<ScriptGroup> ofVocabSize(int size) {
         return Arrays.stream(values()).filter(s -> s.vocabSize == size).findFirst();

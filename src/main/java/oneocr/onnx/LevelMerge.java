@@ -22,7 +22,7 @@ public final class LevelMerge {
 
         var kept = new ArrayList<LineShape>();
         for (var candidate : all)
-            if (kept.stream().noneMatch(k -> containment(candidate, k) > (sameRow(k, candidate) ? SAME_ROW : SAME))) kept.add(candidate);
+            if (kept.stream().map(k -> k.beside(candidate)).noneMatch(k -> containment(candidate, k) > (sameRow(k, candidate) ? SAME_ROW : SAME))) kept.add(candidate);
         return kept;
     }
 
