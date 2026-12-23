@@ -59,7 +59,7 @@ The page may lie on its side or upside down; one look is enough to find out. `Oc
 
 ## Where it runs
 
-- **Windows and Linux on x64 with AVX2, JDK 25:** the convolutions run on kernels of our own. They are written in Java and compiled by [j2llvm](https://github.com/j2native/j2llvm) into a library of 18 KB, which lies in the jar.
+- **Windows and Linux on x64 with AVX2, JDK 25:** the convolutions run on kernels of our own. They are written in Java and compiled by [j2llvm](https://github.com/j2native/j2llvm) into a library of about 20 KB, which lies in the jar.
 - **Everywhere else that ONNX Runtime runs,** macOS and ARM included, and on JDK 22 to 24: ONNX Runtime does it all. The text is the same but for a rare letter; the third column above shows the speed. `-Doneocr.kernels=false` forces this. It has been tested on x64 with JDK 25 only.
 
 A graphics card did not help: the work is many small pieces of different widths.
