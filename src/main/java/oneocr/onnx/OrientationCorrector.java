@@ -43,14 +43,26 @@ public final class OrientationCorrector {
 
     public static int estimate(Raster image, TextDetector detector, ScriptClassifier classifier, int maxSide,
                               OrientationSearch search) throws OrtException {
+        return search(image, detector, classifier, maxSide, search).angle;
+    }
+
+    /**
+     * The angle, and what the detector found if the page is upright: the pipeline would otherwise run
+     * the same detector on the same pixels once more. For a turned page {@code levels} is null, since
+     * turning before or after the resize may differ in the last bit.
+     */
+    record Orientation(int angle, List<DetectionMaps> levels) {}
+
+    static Orientation search(Raster image, TextDetector detector, ScriptClassifier classifier, int maxSide,
+                              OrientationSearch search) throws OrtException {
         var target = TextDetector.targetSize(image.width, image.height, maxSide);
-        var small = image.resize(target[0], target[1]);
+        var small = image.sampled(target[0], target[1]);
 
         var qualities = new Quality[ANGLES.length];
         var from = 0;
         if (search == OrientationSearch.EARLY_EXIT) {
             qualities[0] = quality(image, small, ANGLES[0], detector, classifier);
-            if (qualities[0].upright()) return ANGLES[0];
+            if (qualities[0].upright()) return new Orientation(ANGLES[0], qualities[0].levels);
             from = 1;
         }
 
@@ -78,7 +90,7 @@ public final class OrientationCorrector {
                 bestAngle = ANGLES[i];
             }
         }
-        return bestAngle;
+        return new Orientation(bestAngle, bestAngle == 0 ? qualities[0].levels : null);
     }
 
     /**
@@ -89,8 +101,9 @@ public final class OrientationCorrector {
      * @param meanFlipScore the classifier's mean flip score over those samples; its SIGN is what
      *                      distinguishes an upright page from the same page upside down, both of
      *                      which usually score full marks on {@code validScripts}
+     * @param levels        what the detector found at this rotation
      */
-    record Quality(boolean found, int validScripts, double meanFlipScore) {
+    record Quality(boolean found, int validScripts, double meanFlipScore, List<DetectionMaps> levels) {
         double score() {
             return found ? validScripts * VALID_SCRIPT_WEIGHT + meanFlipScore : -Double.MAX_VALUE;
         }
@@ -104,9 +117,10 @@ public final class OrientationCorrector {
     static Quality quality(Raster image, Raster small, int angle, TextDetector detector, ScriptClassifier classifier)
             throws OrtException {
         var candidate = image.rotateCcw(angle);
-        var maps = detector.runResized(small.rotateCcw(angle), candidate.width, candidate.height).get(0);
+        var levels = detector.runResized(small.rotateCcw(angle), candidate.width, candidate.height);
+        var maps = levels.get(0);
         var strongest = strongest(maps);
-        if (strongest.isEmpty()) return new Quality(false, 0, 0);
+        if (strongest.isEmpty()) return new Quality(false, 0, 0, levels);
 
         var flips = 0.0;
         var validScripts = 0;
@@ -115,7 +129,7 @@ public final class OrientationCorrector {
             flips += verdict.flipScore();
             if (verdict.scriptIndex() != 0) validScripts++;
         }
-        return new Quality(true, validScripts, flips / strongest.size());
+        return new Quality(true, validScripts, flips / strongest.size(), levels);
     }
 
     static List<int[]> strongest(DetectionMaps maps) {

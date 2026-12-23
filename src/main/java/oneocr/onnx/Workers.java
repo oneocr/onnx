@@ -1,9 +1,12 @@
 package oneocr.onnx;
 
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.RecursiveAction;
-import java.util.function.IntConsumer;
+import java.util.concurrent.atomic.*;
+import java.util.function.*;
+import java.util.stream.IntStream;
 
 import ai.onnxruntime.OrtException;
 
@@ -83,6 +86,33 @@ public final class Workers {
             throw (IOException) wrapped.getCause();
         }
         return out;
+    }
+
+    /**
+     * The same as {@link #map}, for tasks of very different size: the costliest are started first, and
+     * whoever is free takes the next. Otherwise a long line begun last keeps every other core waiting.
+     * A failure is thrown only when no task is running any more, so the caller may close what they use.
+     */
+    static <T> Object[] map(int count, IntToDoubleFunction cost, Task<T> task) throws OrtException, IOException {
+        var order = IntStream.range(0, count).boxed().sorted(Comparator.comparingDouble((Integer i) -> -cost.applyAsDouble(i))).toList();
+        var out = new Object[count];
+        var next = new AtomicInteger();
+        var failure = new AtomicReference<Exception>();
+        map(Math.min(count, Threads.lines()), worker -> {
+            for (var i = next.getAndIncrement(); i < count && failure.get() == null; i = next.getAndIncrement())
+                try {
+                    out[order.get(i)] = task.run(order.get(i));
+                } catch (OrtException | IOException | RuntimeException e) {
+                    failure.compareAndSet(null, e);
+                }
+            return null;
+        });
+        switch (failure.get()) {
+            case null -> { return out; }
+            case OrtException e -> throw e;
+            case IOException e -> throw e;
+            case Exception e -> throw (RuntimeException) e;
+        }
     }
 
     interface Task<T> {

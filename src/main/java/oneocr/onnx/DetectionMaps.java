@@ -15,11 +15,11 @@ public final class DetectionMaps {
     }
 
     public double centreX(int col) {
-        return col * stride + stride / 2;
+        return col * stride + (stride - 1) / 2;
     }
 
     public double centreY(int row) {
-        return row * stride + stride / 2;
+        return row * stride + (stride - 1) / 2;
     }
 
     DetectionMaps(float[] scoresHorizontal, float[] scoresVertical, float[] linksHorizontal, float[] linksVertical,

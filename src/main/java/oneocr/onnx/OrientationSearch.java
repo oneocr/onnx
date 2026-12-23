@@ -3,8 +3,14 @@ package oneocr.onnx;
 /** How hard {@link OneOcrOnnx} works to find out which way up a page is. */
 public enum OrientationSearch {
     /**
-     * Detect at all four quarter turns and take the best. Four detector calls, and the default,
-     * because it is what has always been done and what every existing output was produced with.
+     * One run of the detector on the page as it lies there; its lines say which way they run and the
+     * longest ones which way up they are. The default, and what oneocr.dll does.
+     */
+    LINES,
+
+    /**
+     * Detect at all four quarter turns and take the best. Four detector calls
+     * and several times the memory. This was the default before {@link #LINES}.
      */
     FULL,
 

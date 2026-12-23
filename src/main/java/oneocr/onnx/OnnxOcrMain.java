@@ -32,7 +32,7 @@ public final class OnnxOcrMain implements Callable<Integer> {
             + "not given: FULL tries all four (default), EARLY_EXIT stops at upright when it looks "
             + "upright and costs one detector call instead of four. EARLY_EXIT can change which angle "
             + "is chosen; prefer --rotation when the angle is actually known.")
-    OrientationSearch orientationSearch = OrientationSearch.FULL;
+    OrientationSearch orientationSearch = OrientationSearch.LINES;
 
     @Option(names = "--candidates", split = ",", description = "Confine the script classifier to these "
             + "scripts, keeping it per line: e.g. latin,cjk. Use when a document is mixed but not "

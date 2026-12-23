@@ -3,9 +3,10 @@ package oneocr.onnx;
 import java.util.*;
 
 public final class LineSegmenter {
-    static final int[] DY = {-1, -1, -1, 0, 1, 1, 1, 0}, DX = {-1, 0, 1, 1, 1, 0, -1, -1};
-    static final int MIN_PIXELS = 5;
-    static final double MIN_SIDE = 6.0;
+    /** The neighbours in the order of the detector's link channels: left to right, top to bottom. Measured against oneocr.dll's lines. */
+    static final int[] DY = {-1, -1, -1, 0, 0, 1, 1, 1}, DX = {-1, 0, 1, -1, 1, -1, 0, 1};
+    static final int MIN_PIXELS = 3;
+    static final double MIN_SIDE = 4.0;
 
     private LineSegmenter() {}
 
@@ -26,7 +27,11 @@ public final class LineSegmenter {
                     var nc = c + DX[n];
                     if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
                     if (parent[nr * cols + nc] < 0) continue;
-                    if (maps.link(vertical, n, r, c) > linkThreshold) union(parent, r * cols + c, nr * cols + nc);
+                    // both cells have to say that they belong together, or lines of small print run into each other
+                    var back = DetectionMaps.NEIGHBOURS - 1 - n;
+                    boolean there = maps.link(vertical, n, r, c) > linkThreshold, here = maps.link(vertical, back, nr, nc) > linkThreshold;
+                    var along = (vertical ? DX[n] : DY[n]) == 0;
+                    if (there && here || along && (there || here)) union(parent, r * cols + c, nr * cols + nc);
                 }
             }
         }

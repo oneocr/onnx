@@ -36,6 +36,12 @@ public final class Providers {
         var options = new OrtSession.SessionOptions();
         options.setSessionLogLevel(logLevel());
         if (intraOpThreads > 0) options.setIntraOpNumThreads(intraOpThreads);
+        if (!gpu) {
+            // as oneocr.dll does: memory goes back after each step, and idle threads sleep
+            options.setCPUArenaAllocator(false);
+            options.setMemoryPatternOptimization(false);
+            options.addConfigEntry("session.intra_op.allow_spinning", "0");
+        }
         if (gpu) attach(options);
         return options;
     }

@@ -32,7 +32,7 @@ public final class Resampler {
 
     public static Raster resize(Raster src, int width, int height) {
         if (src.width == width && src.height == height) return src;
-        var horizontal = horizontal(src.px, src.width, src.height, width);
+        var horizontal = horizontal(src.floats(), src.width, src.height, width);
         var vertical = vertical(horizontal, width, src.height, height);
         return new Raster(width, height, vertical);
     }

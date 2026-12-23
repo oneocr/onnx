@@ -20,8 +20,9 @@ public enum ScriptGroup {
         return vocabSize - 1;
     }
 
-    public boolean joinsWithoutSpaces() {
-        return this == CJK;
+    /** Whether this script, by its file name, is written from right to left. */
+    static boolean leftwards(String script) {
+        return script.equals(HEBREW.fileName()) || script.equals(ARABIC.fileName());
     }
 
     public static Optional<ScriptGroup> ofClassifierIndex(int index) {

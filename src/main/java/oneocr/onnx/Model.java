@@ -37,6 +37,18 @@ public final class Model implements AutoCloseable {
         }
     }
 
+    /** A model that exists only in memory, on the processor. */
+    Model(OrtEnvironment env, byte[] model, int intraOpThreads) throws OrtException {
+        this.env = env;
+        try {
+            this.session = env.createSession(model, Providers.options(false, intraOpThreads));
+        } catch (OrtException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("could not open a model from memory", e);
+        }
+    }
+
     OnnxTensor floats(float[] data, long... shape) throws OrtException {
         return OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape);
     }

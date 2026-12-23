@@ -7,7 +7,7 @@
 
     <groupId>io.github.oneocr</groupId>
     <artifactId>oneocr-onnx</artifactId>
-    <version>2.0</version>
+    <version>2.1</version>
     <packaging>jar</packaging>
 
     <description>The OneOCR pipeline in pure Java over ONNX Runtime. Runs on Windows, Linux and macOS with no oneocr.dll.</description>
@@ -17,11 +17,18 @@
         <maven.compiler.target>22</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <main.class>oneocr.onnx.OnnxOcrMain</main.class>
+        <j2llvm.version>0.1</j2llvm.version>
         <onnxruntime.version>1.22.0</onnxruntime.version>
         <onnxruntime.artifact>onnxruntime</onnxruntime.artifact>
     </properties>
 
     <dependencies>
+        <!-- what the classes that call our native kernels need; the kernels themselves are in the jar, under native/ -->
+        <dependency>
+            <groupId>io.github.j2native</groupId>
+            <artifactId>j2n</artifactId>
+            <version>${j2llvm.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.microsoft.onnxruntime</groupId>
             <artifactId>${onnxruntime.artifact}</artifactId>
@@ -57,9 +64,31 @@
         <finalName>oneocr-onnx-${project.version}</finalName>
         <plugins>
             <plugin>
+                <!-- compiles Kernels.java to a library for each target, whatever system the build runs on -->
+                <groupId>io.github.j2native</groupId>
+                <artifactId>j2llvm-maven-plugin</artifactId>
+                <version>${j2llvm.version}</version>
+                <configuration>
+                    <name>oneocr-kernels</name>
+                    <cpu>x86-64-v3</cpu>
+                    <level>3</level>
+                    <targets>
+                        <target>windows-x64</target>
+                        <target>linux-x64</target>
+                    </targets>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>build</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
+                <version>3.14.1</version>
                 <configuration>
                     <source>${maven.compiler.source}</source>
                     <target>${maven.compiler.target}</target>

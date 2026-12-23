@@ -6,7 +6,11 @@ import java.awt.image.DataBufferInt;
 import java.awt.image.PixelInterleavedSampleModel;
 import java.awt.image.SinglePixelPackedSampleModel;
 
-/** An image as planar-free interleaved RGB floats in 0..255, which is what every model here wants. */
+/**
+ * An image as interleaved red, green and blue between 0 and 255. A page is kept as bytes, a quarter of
+ * the memory of floats; what is worked out from it (a resized page, a line) is floats, which is what
+ * the models want.
+ */
 public final class Raster {
     public static final int CHANNELS = 3;
 
@@ -14,12 +18,34 @@ public final class Raster {
     static final int PARALLEL_FLOOR = 1 << 17;
 
     final int width, height;
+    /** One of the two is null. */
     final float[] px;
+    final byte[] bytes;
 
     Raster(int width, int height, float[] px) {
+        this(width, height, px, null);
+    }
+
+    Raster(int width, int height, byte[] bytes) {
+        this(width, height, null, bytes);
+    }
+
+    private Raster(int width, int height, float[] px, byte[] bytes) {
         this.width = width;
         this.height = height;
         this.px = px;
+        this.bytes = bytes;
+    }
+
+    private float at(int i) {
+        return bytes != null ? bytes[i] & 0xFF : px[i];
+    }
+
+    float[] floats() {
+        if (px != null) return px;
+        var out = new float[bytes.length];
+        for (var i = 0; i < out.length; i++) out[i] = at(i);
+        return out;
     }
 
     public int width() {
@@ -49,14 +75,14 @@ public final class Raster {
         var w = image.getWidth();
         var h = image.getHeight();
         var argb = image.getRGB(0, 0, w, h, null, 0, w);
-        var px = new float[w * h * CHANNELS];
+        var px = new byte[w * h * CHANNELS];
         rows(h, w, y -> {
             for (var x = 0; x < w; x++) {
                 var i = y * w + x;
                 var p = argb[i];
-                px[i * CHANNELS] = (p >> 16) & 0xFF;
-                px[i * CHANNELS + 1] = (p >> 8) & 0xFF;
-                px[i * CHANNELS + 2] = p & 0xFF;
+                px[i * CHANNELS] = (byte) (p >> 16);
+                px[i * CHANNELS + 1] = (byte) (p >> 8);
+                px[i * CHANNELS + 2] = (byte) p;
             }
         });
         return new Raster(w, h, px);
@@ -76,7 +102,7 @@ public final class Raster {
         var buffer = raster.getDataBuffer();
         if (buffer.getNumBanks() != 1) return null;
         var origin = buffer.getOffset();
-        var px = new float[w * h * CHANNELS];
+        var px = new byte[w * h * CHANNELS];
 
         if (sampleModel instanceof PixelInterleavedSampleModel interleaved
                 && buffer instanceof DataBufferByte bytes && interleaved.getNumBands() >= CHANNELS) {
@@ -89,9 +115,9 @@ public final class Raster {
                 var target = y * w * CHANNELS;
                 for (var x = 0; x < w; x++) {
                     var at = source + x * pixelStride;
-                    px[target + x * CHANNELS] = data[at + offsets[0]] & 0xFF;
-                    px[target + x * CHANNELS + 1] = data[at + offsets[1]] & 0xFF;
-                    px[target + x * CHANNELS + 2] = data[at + offsets[2]] & 0xFF;
+                    px[target + x * CHANNELS] = data[at + offsets[0]];
+                    px[target + x * CHANNELS + 1] = data[at + offsets[1]];
+                    px[target + x * CHANNELS + 2] = data[at + offsets[2]];
                 }
             });
             return new Raster(w, h, px);
@@ -110,9 +136,9 @@ public final class Raster {
                 var target = y * w * CHANNELS;
                 for (var x = 0; x < w; x++) {
                     var p = data[source + x];
-                    px[target + x * CHANNELS] = (p >>> shifts[0]) & 0xFF;
-                    px[target + x * CHANNELS + 1] = (p >>> shifts[1]) & 0xFF;
-                    px[target + x * CHANNELS + 2] = (p >>> shifts[2]) & 0xFF;
+                    px[target + x * CHANNELS] = (byte) (p >>> shifts[0]);
+                    px[target + x * CHANNELS + 1] = (byte) (p >>> shifts[1]);
+                    px[target + x * CHANNELS + 2] = (byte) (p >>> shifts[2]);
                 }
             });
             return new Raster(w, h, px);
@@ -131,10 +157,88 @@ public final class Raster {
         var bottom = Math.max(top + 1, Math.min(y1, height));
         var w = right - left;
         var h = bottom - top;
+        if (bytes != null) {
+            var out = new byte[w * h * CHANNELS];
+            for (var y = 0; y < h; y++) System.arraycopy(bytes, ((top + y) * width + left) * CHANNELS, out, y * w * CHANNELS, w * CHANNELS);
+            return new Raster(w, h, out);
+        }
         var out = new float[w * h * CHANNELS];
-        for (var y = 0; y < h; y++)
-            System.arraycopy(px, ((top + y) * width + left) * CHANNELS, out, y * w * CHANNELS, w * CHANNELS);
+        for (var y = 0; y < h; y++) System.arraycopy(px, ((top + y) * width + left) * CHANNELS, out, y * w * CHANNELS, w * CHANNELS);
         return new Raster(w, h, out);
+    }
+
+    /** Resized by mixing the four pixels around each place, with no smoothing before: what the detector was trained on, and what oneocr.dll does, value for value. */
+    Raster sampled(int toWidth, int toHeight) {
+        var out = new float[toWidth * toHeight * CHANNELS];
+        sampled(toWidth, toHeight, (at, channel, value) -> out[at * CHANNELS + channel] = value);
+        return new Raster(toWidth, toHeight, out);
+    }
+
+    interface Pixels {
+        void put(int at, int channel, float value);
+    }
+
+    /** The same, handing each value to {@code out} so that it need not be written twice. */
+    void sampled(int toWidth, int toHeight, Pixels out) {
+        double stepX = (double) width / toWidth, stepY = (double) height / toHeight;
+        var x0 = new int[toWidth];
+        var fx = new float[toWidth];
+        for (var x = 0; x < toWidth; x++) {
+            var u = Math.clamp((x + 0.5) * stepX - 0.5, 0, width - 1);
+            x0[x] = Math.min((int) u, Math.max(0, width - 2));
+            fx[x] = (float) (u - x0[x]);
+        }
+        var next = width > 1 ? CHANNELS : 0;
+        rows(toHeight, toWidth, y -> {
+            var v = Math.clamp((y + 0.5) * stepY - 0.5, 0, height - 1);
+            int above = Math.min((int) v, Math.max(0, height - 2)), below = Math.min(above + 1, height - 1);
+            var fy = (float) (v - above);
+            var to = y * toWidth;
+            for (var x = 0; x < toWidth; x++, to++) {
+                int p = (above * width + x0[x]) * CHANNELS, q = (below * width + x0[x]) * CHANNELS;
+                for (var c = 0; c < CHANNELS; c++, p++, q++) {
+                    var upper = mix(at(p), at(p + next), fx[x]);
+                    out.put(to, c, mix(upper, mix(at(q), at(q + next), fx[x]), fy));
+                }
+            }
+        });
+    }
+
+    /**
+     * A line, level and {@code h} high, taken from the page in one step by mixing the four pixels around
+     * each place, in an array to be given back to {@link Pictures}. A vertical line is turned a quarter counter-clockwise, so that it runs to the right as well, and a flipped one is turned round.
+     */
+    Raster line(LineShape line, int w, int h) {
+        var box = line.box();
+        var out = Pictures.borrow(w * h * CHANNELS);
+        double cos = Math.cos(line.slope()), sin = Math.sin(line.slope());
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++) {
+                double along = (x + 0.5) / w, down = (y + 0.5) / h;
+                if (line.flipped()) {
+                    along = 1 - along;
+                    down = 1 - down;
+                }
+                double u = line.vertical() ? box.right() - down * box.width() : box.x() + along * box.width();
+                double v = box.y() + (line.vertical() ? along : down) * box.height();
+                double sx = Math.clamp(u * cos - v * sin - 0.5, 0, width - 1), sy = Math.clamp(v * cos + u * sin - 0.5, 0, height - 1);
+                int x0 = (int) sx, y0 = (int) sy, x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1);
+                float fx = (float) (sx - x0), fy = (float) (sy - y0);
+                for (var c = 0; c < CHANNELS; c++) {
+                    float a = at(x0, y0, c), b = at(x1, y0, c), d = at(x0, y1, c), e = at(x1, y1, c);
+                    var upper = a + (b - a) * fx;
+                    out[(y * w + x) * CHANNELS + c] = upper + (d + (e - d) * fx - upper) * fy;
+                }
+            }
+        return new Raster(w, h, out);
+    }
+
+    private float at(int x, int y, int channel) {
+        return at((y * width + x) * CHANNELS + channel);
+    }
+
+    private static float mix(float a, float b, float part) {
+        return a + (b - a) * part;
     }
 
     /**
@@ -148,7 +252,8 @@ public final class Raster {
         var swapped = angle != 180;
         var w = swapped ? height : width;
         var h = swapped ? width : height;
-        var out = new float[w * h * CHANNELS];
+        var floats = px != null ? new float[w * h * CHANNELS] : null;
+        var whole = px == null ? new byte[w * h * CHANNELS] : null;
         rows(height, width, y -> {
             for (var x = 0; x < width; x++) {
                 var tx = switch (angle) {
@@ -163,12 +268,12 @@ public final class Raster {
                 };
                 var from = (y * width + x) * CHANNELS;
                 var to = (ty * w + tx) * CHANNELS;
-                out[to] = px[from];
-                out[to + 1] = px[from + 1];
-                out[to + 2] = px[from + 2];
+                for (var c = 0; c < CHANNELS; c++)
+                    if (px != null) floats[to + c] = px[from + c];
+                    else whole[to + c] = bytes[from + c];
             }
         });
-        return new Raster(w, h, out);
+        return px != null ? new Raster(w, h, floats) : new Raster(w, h, whole);
     }
 
     /** Runs {@code body} over every source row, splitting across threads only when it pays. */

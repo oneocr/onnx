@@ -43,14 +43,15 @@ public class PipelineProbe {
 
         var segmentation = best(() -> shapes(engine, levels, vertical));
         var shapes = shapes(engine, levels, vertical);
+        var page = PageLines.upright(shapes, 0, vertical);
 
         var lineCount = Math.min(engine.maxLines, shapes.size());
         var selected = shapes.subList(0, lineCount);
         var lines = best(() -> Workers.map(lineCount,
-                i -> engine.readLine(image, image, selected.get(i), vertical, OcrOptions.defaults(), 0)));
+                i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0)));
 
         var linesSerial = withLines(1, () -> best(() -> Workers.map(lineCount,
-                i -> engine.readLine(image, image, selected.get(i), vertical, OcrOptions.defaults(), 0))));
+                i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0))));
 
         System.out.printf("  %-38s %7.0f ms%n", "whole page, rotation known", whole);
         System.out.printf("  %-38s %7.0f ms   (skipped when rotation is known)%n", "orientation search", orientation);
@@ -68,9 +69,9 @@ public class PipelineProbe {
             var pool = workers == 1 ? null : new java.util.concurrent.ForkJoinPool(workers);
             try {
                 var classifyAndRead = best(() -> on(pool, lineCount,
-                        i -> engine.readLine(image, image, selected.get(i), vertical, OcrOptions.defaults(), 0)));
+                        i -> engine.readLine(image, image, page, i, OcrOptions.defaults(), 0)));
                 var readOnly = best(() -> on(pool, lineCount,
-                        i -> engine.readLine(image, image, selected.get(i), vertical, OcrOptions.defaults().script(ScriptGroup.LATIN), 0)));
+                        i -> engine.readLine(image, image, page, i, OcrOptions.defaults().script(ScriptGroup.LATIN), 0)));
                 var cropOnly = best(() -> on(pool, lineCount, i -> crop(image, selected.get(i))));
                 System.out.printf("    %2d workers   classify+read %7.0f   read only %7.0f   crop only %7.0f ms%n",
                         workers, classifyAndRead, readOnly, cropOnly);
@@ -98,13 +99,9 @@ public class PipelineProbe {
         return null;
     }
 
-    /** The crop half of {@link OneOcrOnnx#readLine}, with no inference, to price the Java side. */
+    /** The picture half of {@link OneOcrOnnx#readLine}, with no inference, to price the Java side. */
     static Raster crop(Raster upright, LineShape shape) {
-        var box = shape.crop();
-        return upright.crop(Math.max(0, (int) box.x() - OneOcrOnnx.CROP_PADDING),
-                Math.max(0, (int) box.y() - OneOcrOnnx.CROP_PADDING),
-                Math.min(upright.width, (int) box.right() + OneOcrOnnx.CROP_PADDING),
-                Math.min(upright.height, (int) box.bottom() + OneOcrOnnx.CROP_PADDING));
+        return PageLines.picture(upright, shape);
     }
 
     static List<LineShape> shapes(OneOcrOnnx engine, List<DetectionMaps> levels, boolean vertical) {

@@ -54,15 +54,16 @@ public class RasterProbe {
         var reference = Raster.viaColorModel(image);
         var worst = 0f;
         var at = -1;
-        for (var i = 0; i < reference.px.length; i++) {
-            var delta = Math.abs(reference.px[i] - direct.px[i]);
+        float[] a = reference.floats(), b = direct.floats();
+        for (var i = 0; i < a.length; i++) {
+            var delta = Math.abs(a[i] - b[i]);
             if (delta > worst) {
                 worst = delta;
                 at = i;
             }
         }
         System.out.printf("  %-42s fast path, %,d floats, max delta %.0f%s%n",
-                one.name(), reference.px.length, worst, worst == 0 ? "" : " at index " + at + "  <-- MISMATCH");
+                one.name(), reference.floats().length, worst, worst == 0 ? "" : " at index " + at + "  <-- MISMATCH");
         return worst == 0;
     }
 

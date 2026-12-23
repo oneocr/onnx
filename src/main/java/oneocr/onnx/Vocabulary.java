@@ -3,6 +3,7 @@ package oneocr.onnx;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.Arrays;
 
 public final class Vocabulary {
     final String[] entries;
@@ -30,7 +31,17 @@ public final class Vocabulary {
             var value = line.substring(colon + 1);
             entries[index] = value.startsWith(" ") ? value.substring(1) : value;
         }
+        if (backwards(entries))
+            System.err.println(file.getFileName() + " lists its letters backwards and gives wrong text. It was made by an early version of"
+                    + " oneocr-modelex; make it again with the present one.");
         return new Vocabulary(entries);
+    }
+
+    /** Early versions of modelex took down right-to-left letters in the order the DLL returned them, which was turned round. */
+    static boolean backwards(String[] entries) {
+        var list = Arrays.asList(entries);
+        int alef = Math.max(list.indexOf("\u05d0"), list.indexOf("\u0627")), bet = Math.max(list.indexOf("\u05d1"), list.indexOf("\u0628"));
+        return alef > bet;
     }
 
     static int parse(String s) {
