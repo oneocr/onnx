@@ -32,7 +32,7 @@ In plain words: **on clean and on spoiled print it reads as well as the DLL or b
 
 The languages are English, German, French, Russian, Ukrainian, Greek, Arabic, Hebrew, Hindi, Thai, Tamil, Chinese, Japanese and Korean: the Universal Declaration of Human Rights, once clean and once sloped, blurred and noisy. The machine was a laptop with a Ryzen 7 5800H, warm, held at 2.0 of its 3.2 GHz and in use, so compare within a row and expect shorter times. Three hundred pages in one process gave the same text every time, and the memory stayed level.
 
-Other projects that call the DLL read exactly what the DLL reads. The way of finding lines that open reimplementations have shared so far, the earlier version of this one included, loses much of a scan: on 20 of those forms, told that the pages are upright, it found 38 % of the words. What was wrong is [written down below](#what-the-dll-does), for everybody.
+Other projects that call the DLL read exactly what the DLL reads. Some reimplementations without the DLL follow it very closely, such as [AuroraWright/oneocr_reimpl](https://github.com/AuroraWright/oneocr_reimpl) in Python and [delolimancer/OneOCR-standalone](https://github.com/delolimancer/OneOCR-standalone) in C++. The earlier version of this library did not, and lost much of a scan. What was wrong is [written down below](#what-the-dll-does), for everybody.
 
 ## You need the models first
 
