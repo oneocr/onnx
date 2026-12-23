@@ -94,6 +94,7 @@ This exists because other people did the hard part first, in the open.
 
 - **[b1tg/win11-oneocr](https://github.com/b1tg/win11-oneocr)** was the first to take the engine apart and publish it. Everything else starts there.
 - **[bropines/oneocr-onnx-python](https://github.com/bropines/oneocr-onnx-python)** took the model file apart into its networks, rebuilt the pipeline in Python and wrote it all up. This library began as a Java descendant of that work and would not exist without it.
+- **[AuroraWright/oneocr_reimpl](https://github.com/AuroraWright/oneocr_reimpl)** and **[delolimancer/OneOCR-standalone](https://github.com/delolimancer/OneOCR-standalone)** follow the DLL in Python and in C++, found the same rules on their own, and are worth reading beside this.
 - **[JanikRitz/win11-oneocr](https://github.com/JanikRitz/win11-oneocr)**, **[AuroraWright/oneocr](https://github.com/AuroraWright/oneocr)**, **[Cecilia-pj/win11_oneocr_py](https://github.com/Cecilia-pj/win11_oneocr_py)** and **[wangfu91/oneocr-rs](https://github.com/wangfu91/oneocr-rs)** made the DLL's functions known.
 - **Andrew Lavin and Scott Gray**, *Fast Algorithms for Convolutional Neural Networks*, for the convolution.
 - **[FUNSD](https://guillaumejaume.github.io/FUNSD/)** (Jaume, Ekenel, Thiran) for the forms with their text.
